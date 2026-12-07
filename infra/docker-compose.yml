@@ -1,0 +1,151 @@
+# ============================================================
+# PriceHawk — Docker Compose (entorno completo de desarrollo y producción MVP)
+# Incluye: PostgreSQL + PostGIS, Valkey, API Server, Worker
+# ============================================================
+
+services:
+
+  # ─── BASE DE DATOS ─────────────────────────────────────────
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: pricehawk-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pricehawk
+      POSTGRES_PASSWORD: pricehawk_secret
+      POSTGRES_DB: pricehawk
+      # Configuración ligera para VPS pequeño (2 GB RAM disponible para PG)
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=es_MX.UTF-8"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/migrations:/docker-entrypoint-initdb.d  # ejecuta 001_init.sql al iniciar
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pricehawk -d pricehawk"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: >
+      postgres
+        -c shared_buffers=128MB
+        -c effective_cache_size=512MB
+        -c maintenance_work_mem=64MB
+        -c checkpoint_completion_target=0.9
+        -c wal_buffers=16MB
+        -c default_statistics_target=100
+        -c max_connections=100
+        -c log_min_duration_statement=500
+
+  # ─── CACHÉ / COLA (VALKEY) ─────────────────────────────────
+  valkey:
+    image: valkey/valkey:7.2-alpine
+    container_name: pricehawk-cache
+    restart: unless-stopped
+    command: >
+      valkey-server
+        --maxmemory 64mb
+        --maxmemory-policy allkeys-lru
+        --save 60 1
+        --appendonly yes
+    volumes:
+      - valkey_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ─── API SERVER ────────────────────────────────────────────
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pricehawk-api
+    restart: unless-stopped
+    command: ["./pricehawk-server"]
+    environment:
+      DATABASE_URL: postgres://pricehawk:pricehawk_secret@postgres:5432/pricehawk?sslmode=disable
+      REDIS_URL: redis://valkey:6379
+      ENVIRONMENT: production
+      LOG_LEVEL: info
+      SERVER_PORT: "8080"
+      JWT_SECRET: ${JWT_SECRET:-cambiar-en-produccion-con-secreto-largo-aleatorio}
+      FCM_SERVER_KEY: ${FCM_SERVER_KEY:-}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ─── SCRAPER WORKER ────────────────────────────────────────
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pricehawk-worker
+    restart: unless-stopped
+    command: ["./pricehawk-worker"]
+    environment:
+      DATABASE_URL: postgres://pricehawk:pricehawk_secret@postgres:5432/pricehawk?sslmode=disable
+      REDIS_URL: redis://valkey:6379
+      ENVIRONMENT: production
+      LOG_LEVEL: info
+      SCRAPER_WORKERS: "10"
+      SCRAPER_RATE_LIMIT_MS: "2000"
+      FCM_SERVER_KEY: ${FCM_SERVER_KEY:-}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  # ─── NGINX (reverse proxy + TLS en producción) ─────────────
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: pricehawk-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - nginx_certs:/etc/nginx/certs
+      - ./web:/var/www/pricehawk:ro  # app web estática (PWA)
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+
+  # ─── MONITOREO (Uptime Kuma) ────────────────────────────────
+  uptime:
+    image: louislam/uptime-kuma:1
+    container_name: pricehawk-monitor
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    volumes:
+      - uptime_data:/app/data
+
+volumes:
+  postgres_data:
+  valkey_data:
+  nginx_certs:
+  uptime_data:
+
+networks:
+  default:
+    name: pricehawk-net
+

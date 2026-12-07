@@ -1,0 +1,9 @@
+{
+  "name": "PriceHawk — Comparador de Precios",
+  "short_name": "PriceHawk",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "description": "Plataforma web ultraligera de comparación y seguimiento de precios."
+}

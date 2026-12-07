@@ -1,0 +1,35 @@
+# Binarios compilados
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+bin/
+pricehawk-server.exe
+pricehawk-worker.exe
+
+# Dependencias y paquetes
+node_modules/
+vendor/
+
+# Archivos de entorno y credenciales
+.env
+*.local
+credentials.json
+service-account*.json
+
+# Logs y bases de datos locales
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Editores e IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+

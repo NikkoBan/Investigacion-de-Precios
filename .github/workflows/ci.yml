@@ -1,0 +1,160 @@
+name: CI/CD — PriceHawk
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  GO_VERSION: "1.22"
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  # ─── LINT Y TESTS ───────────────────────────────────────────────────────────
+  test-backend:
+    name: Backend — Lint + Test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: pricehawk_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      valkey:
+        image: valkey/valkey:7.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 10s
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go ${{ env.GO_VERSION }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - name: Instalar golangci-lint
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | \
+            sh -s -- -b $(go env GOPATH)/bin v1.57.0
+
+      - name: Lint
+        working-directory: backend
+        run: golangci-lint run ./...
+
+      - name: Aplicar migraciones de test
+        run: |
+          psql postgresql://test:test@localhost:5432/pricehawk_test \
+            -f backend/migrations/001_init.sql
+
+      - name: Tests
+        working-directory: backend
+        env:
+          DATABASE_URL: postgres://test:test@localhost:5432/pricehawk_test?sslmode=disable
+          REDIS_URL: redis://localhost:6379
+          JWT_SECRET: test-secret-para-ci
+          ENVIRONMENT: test
+        run: go test -race -coverprofile=coverage.out ./...
+
+      - name: Coverage report
+        working-directory: backend
+        run: go tool cover -func=coverage.out
+
+  # ─── BUILD DE IMÁGENES DOCKER ───────────────────────────────────────────────
+  build-and-push:
+    name: Build + Push Docker Image
+    runs-on: ubuntu-latest
+    needs: test-backend
+    if: github.ref == 'refs/heads/main'
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login al Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extraer metadata de Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build y Push
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ─── DEPLOY AL VPS ─────────────────────────────────────────────────────────
+  deploy:
+    name: Deploy a Producción (VPS)
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    if: github.ref == 'refs/heads/main'
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy vía SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            cd /opt/pricehawk
+
+            # Actualizar el código
+            git pull origin main
+
+            # Hacer pull de la nueva imagen
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+
+            # Reiniciar servicios con zero-downtime
+            docker compose -f infra/docker-compose.yml pull
+            docker compose -f infra/docker-compose.yml up -d --no-deps api worker
+
+            # Limpiar imágenes antiguas
+            docker image prune -f
+
+            echo "✅ Deploy completado: $(date)"
+
+      - name: Verificar health del servicio
+        run: |
+          sleep 15
+          curl -f https://pricehawk.app/health || exit 1
+          echo "✅ Servicio saludable"
+

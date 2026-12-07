@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2563eb">
+  <title>PriceHawk — Comparador y Rastreador de Precios Web</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --green: #10b981;
+      --green-bg: #ecfdf5;
+      --red: #ef4444;
+      --red-bg: #fef2f2;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.5; padding-bottom: 60px; }
+
+    header { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 20px; color: var(--primary); text-decoration: none; }
+    .brand span { color: var(--text); }
+    .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab-btn { padding: 8px 16px; border: 1px solid var(--border); background: var(--surface); border-radius: 20px; font-weight: 600; font-size: 13px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 6px; }
+    .tab-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+    .badge { background: var(--red); color: white; font-size: 11px; padding: 2px 6px; border-radius: 10px; font-weight: bold; }
+
+    .container { max-width: 1050px; margin: 24px auto; padding: 0 16px; }
+
+    .search-box { position: relative; margin-bottom: 16px; }
+    .search-input { width: 100%; padding: 16px 20px 16px 48px; border-radius: var(--radius); border: 1px solid var(--border); font-size: 16px; background: var(--surface); outline: none; box-shadow: 0 2px 4px rgba(0,0,0,0.02); transition: border 0.2s; }
+    .search-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+    .search-icon { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); font-size: 20px; color: var(--text-muted); }
+
+    .categories { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 24px; scrollbar-width: none; }
+    .cat-chip { padding: 6px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; font-size: 13px; cursor: pointer; white-space: nowrap; font-weight: 500; }
+    .cat-chip.active { background: #dbeafe; color: var(--primary); border-color: #bfdbfe; font-weight: 600; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; transition: transform 0.15s, box-shadow 0.15s; }
+    .card:hover { transform: translateY(-2px); box-shadow: 0 8px 16px rgba(0,0,0,0.04); }
+    .card-img { width: 100%; height: 170px; object-fit: cover; background: #e2e8f0; }
+    .card-body { padding: 16px; display: flex; flex-direction: column; flex-grow: 1; }
+    .card-brand { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+    .card-title { font-size: 15px; font-weight: 700; line-height: 1.3; margin-bottom: 8px; color: var(--text); }
+    .card-price-row { display: flex; align-items: baseline; gap: 8px; margin-top: auto; }
+    .card-price { font-size: 22px; font-weight: 800; color: var(--primary); }
+    .card-store { font-size: 12px; color: var(--text-muted); }
+    .drop-badge { background: var(--green-bg); color: var(--green); padding: 2px 6px; border-radius: 4px; font-size: 12px; font-weight: 700; }
+    .btn-row { display: flex; gap: 8px; margin-top: 14px; }
+    .btn { flex: 1; padding: 10px; border-radius: 8px; font-size: 13px; font-weight: 600; border: none; cursor: pointer; text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:hover { background: var(--bg); }
+
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: none; align-items: center; justify-content: center; z-index: 200; padding: 16px; }
+    .modal { background: var(--surface); border-radius: var(--radius); max-width: 650px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 24px; position: relative; }
+    .modal-close { position: absolute; right: 20px; top: 20px; font-size: 24px; cursor: pointer; color: var(--text-muted); border: none; background: none; }
+    .store-table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+    .store-table th, .store-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    .best-row { background: #f0fdf4; font-weight: 600; }
+
+    .live-indicator { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--green); font-weight: 600; }
+    .pulse { width: 8px; height: 8px; background: var(--green); border-radius: 50%; box-shadow: 0 0 0 0 rgba(16,185,129,0.7); animation: pulse 1.6s infinite; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,0.7); } 70% { box-shadow: 0 0 0 8px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+
+    .offline-banner { display: none; background: #fef3c7; color: #92400e; text-align: center; padding: 8px 16px; font-size: 13px; font-weight: 600; border-bottom: 1px solid #fde68a; }
+
+    #toast-container { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 999; }
+    .toast { background: #1e293b; color: white; padding: 12px 18px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); font-size: 13px; display: flex; align-items: center; gap: 10px; border-left: 4px solid var(--green); animation: slideIn 0.3s ease; }
+    @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+  </style>
+</head>
+<body>
+
+  <div id="offline-banner" class="offline-banner">
+    Modo sin conexión: mostrando tu lista de deseados y últimos precios guardados localmente.
+  </div>
+
+  <header>
+    <a href="#" class="brand">
+      Price<span>Hawk</span>
+      <span class="live-indicator"><span class="pulse"></span> Web en vivo</span>
+    </a>
+    <div class="nav-tabs">
+      <button class="tab-btn active" onclick="switchTab('explore', this)">Explorar</button>
+      <button class="tab-btn" onclick="switchTab('wishlist', this)">Deseados <span class="badge" id="wishlist-count">0</span></button>
+      <button class="tab-btn" onclick="switchTab('notifs', this)">Alertas <span class="badge" id="notif-count">0</span></button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="tab-explore">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="search-input" class="search-input" placeholder="Buscar por producto, marca (Apple, Samsung, DeWalt...), código de barras..." oninput="handleSearch()">
+      </div>
+
+      <div class="categories">
+        <button class="cat-chip active" onclick="filterCat('', this)">Todos</button>
+        <button class="cat-chip" onclick="filterCat('smartphones', this)">Smartphones</button>
+        <button class="cat-chip" onclick="filterCat('herramientas', this)">Herramientas</button>
+        <button class="cat-chip" onclick="filterCat('videojuegos', this)">Videojuegos</button>
+        <button class="cat-chip" onclick="filterCat('autos', this)">Autos / Refacciones</button>
+      </div>
+
+      <div class="grid" id="products-grid"></div>
+    </div>
+
+    <div id="tab-wishlist" style="display: none;">
+      <h2 style="margin-bottom: 16px;">Mi Lista de Deseados</h2>
+      <p style="color: var(--text-muted); margin-bottom: 20px;">Rastreo prioritario: revisamos estas ofertas automáticamente y te alertamos en la web cuando baje el precio.</p>
+      <div class="grid" id="wishlist-grid"></div>
+    </div>
+
+    <div id="tab-notifs" style="display: none;">
+      <h2 style="margin-bottom: 16px;">Historial de Alertas Web Detectadas</h2>
+      <div id="notifs-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="compare-modal" onclick="if (event.target === this) closeModal()">
+    <div class="modal">
+      <button class="modal-close" onclick="closeModal()">×</button>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script>
+    const WISHLIST_CACHE_KEY = 'pricehawk_wishlist_cache_v1';
+    let currentCategory = '';
+    let currentQuery = '';
+    let wishlistedIds = new Set();
+
+    function updateOnlineStatus() {
+      document.getElementById('offline-banner').style.display = navigator.onLine ? 'none' : 'block';
+    }
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+    updateOnlineStatus();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    async function loadProducts() {
+      try {
+        const res = await fetch('/api/v1/products/search?q=' + encodeURIComponent(currentQuery) + '&category=' + encodeURIComponent(currentCategory));
+        const json = await res.json();
+        renderProducts(json.data);
+      } catch {
+        document.getElementById('products-grid').innerHTML =
+          '<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-muted);">Sin conexión. Consulta tus productos guardados en la pestaña Deseados.</div>';
+      }
+    }
+
+    async function loadWishlist() {
+      try {
+        const res = await fetch('/api/v1/wishlist');
+        const json = await res.json();
+        localStorage.setItem(WISHLIST_CACHE_KEY, JSON.stringify(json.data));
+        wishlistedIds = new Set(json.data.map(w => w.product_id));
+        document.getElementById('wishlist-count').innerText = json.count;
+        renderWishlist(json.data);
+      } catch {
+        const cached = JSON.parse(localStorage.getItem(WISHLIST_CACHE_KEY) || '[]');
+        wishlistedIds = new Set(cached.map(w => w.product_id));
+        document.getElementById('wishlist-count').innerText = cached.length;
+        renderWishlist(cached);
+      }
+    }
+
+    async function loadNotifications() {
+      try {
+        const res = await fetch('/api/v1/profile/notifications');
+        const json = await res.json();
+        document.getElementById('notif-count').innerText = json.count;
+        renderNotifications(json.data);
+      } catch {}
+    }
+
+    function renderProducts(products) {
+      const grid = document.getElementById('products-grid');
+      if (!products.length) {
+        grid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-muted);">No se encontraron productos coincidentes.</div>';
+        return;
+      }
+      grid.innerHTML = products.map(p => {
+        const isWish = wishlistedIds.has(p.id);
+        return `
+          <div class="card">
+            <img src="${p.image_url}" class="card-img" alt="${p.name}">
+            <div class="card-body">
+              <div class="card-brand">${p.brand} · ${p.category}</div>
+              <div class="card-title">${p.name}</div>
+              <div class="card-price-row">
+                <span class="card-price">$${p.best_price ? p.best_price.toLocaleString() : 'N/D'}</span>
+                <span class="card-store">${p.best_store ? 'en ' + p.best_store : ''}</span>
+                ${p.price_drop_pct ? `<span class="drop-badge">${p.price_drop_pct}%</span>` : ''}
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" onclick="openCompare('${p.id}')">Comparar Tiendas</button>
+                <button class="btn btn-outline" onclick="toggleWishlist('${p.id}')">${isWish ? 'Guardado' : 'Añadir a Deseados'}</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderWishlist(items) {
+      const grid = document.getElementById('wishlist-grid');
+      if (!items.length) {
+        grid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-muted);">Tu lista de deseados está vacía. Añade productos desde Explorar.</div>';
+        return;
+      }
+      grid.innerHTML = items.map(w => `
+        <div class="card">
+          <img src="${w.product_image_url || ''}" class="card-img" alt="${w.product_name}">
+          <div class="card-body">
+            <div class="card-brand">${w.product_brand || ''}</div>
+            <div class="card-title">${w.product_name}</div>
+            <div class="card-price-row">
+              <span class="card-price">$${w.current_best_price ? w.current_best_price.toLocaleString() : 'N/D'}</span>
+              <span class="card-store">${w.current_best_store ? 'en ' + w.current_best_store : ''}</span>
+            </div>
+            ${w.target_price ? `<div style="font-size: 12px; margin-top: 6px; color: var(--primary); font-weight: 600;">Precio meta: $${w.target_price.toLocaleString()}</div>` : ''}
+            <div class="btn-row">
+              <button class="btn btn-primary" onclick="openCompare('${w.product_id}')">Ver Precios</button>
+              <button class="btn btn-outline" style="color: var(--red);" onclick="toggleWishlist('${w.product_id}')">Quitar</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderNotifications(notifs) {
+      const list = document.getElementById('notifs-list');
+      if (!notifs.length) {
+        list.innerHTML = '<div style="text-align: center; padding: 40px; color: var(--text-muted);">Sin notificaciones recientes.</div>';
+        return;
+      }
+      list.innerHTML = notifs.map(n => `
+        <div style="background: var(--surface); padding: 14px 18px; border-radius: var(--radius); border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <div style="font-weight: 700;">${n.type === 'target_reached' ? 'Meta alcanzada' : 'Bajó de precio'}</div>
+            <div style="font-size: 13px; color: var(--text-muted);">${n.product_name} en ${n.store_name || 'tienda'}</div>
+            <div style="font-size: 14px; font-weight: bold; color: var(--green); margin-top: 2px;">
+              Nuevo precio: $${n.new_price.toLocaleString()} MXN (antes $${n.old_price.toLocaleString()})
+            </div>
+          </div>
+          <span style="font-size: 12px; color: var(--text-muted);">${new Date(n.sent_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+        </div>
+      `).join('');
+    }
+
+    async function openCompare(productId) {
+      const [prodRes, pricesRes, histRes] = await Promise.all([
+        fetch('/api/v1/products/' + productId).then(r => r.json()),
+        fetch('/api/v1/products/' + productId + '/prices').then(r => r.json()),
+        fetch('/api/v1/products/' + productId + '/history').then(r => r.json())
+      ]);
+
+      const p = prodRes.data;
+      const prices = pricesRes.prices;
+      const history = histRes.history;
+
+      let historySvg = '';
+      if (history.length > 1) {
+        const minP = Math.min(...history.map(h => h.price));
+        const maxP = Math.max(...history.map(h => h.price));
+        const range = maxP - minP || 1;
+        const w = 450, h = 100;
+        const points = history.map((hItem, idx) => {
+          const x = (idx / (history.length - 1)) * (w - 40) + 20;
+          const y = h - 20 - ((hItem.price - minP) / range) * (h - 40);
+          return `${x},${y}`;
+        }).join(' ');
+
+        historySvg = `
+          <div style="margin: 16px 0; background: #f1f5f9; padding: 12px; border-radius: 8px;">
+            <div style="font-size: 12px; font-weight: 700; margin-bottom: 8px;">Historial de Precios (últimos cambios registrados)</div>
+            <svg viewBox="0 0 450 100" style="width: 100%; height: 90px; overflow: visible;">
+              <polyline fill="none" stroke="#2563eb" stroke-width="3" points="${points}" />
+              ${history.map((hItem, idx) => {
+                const x = (idx / (history.length - 1)) * (w - 40) + 20;
+                const y = h - 20 - ((hItem.price - minP) / range) * (h - 40);
+                return `<circle cx="${x}" cy="${y}" r="4" fill="#2563eb" /><text x="${x}" y="${y - 8}" font-size="10" font-weight="bold" text-anchor="middle" fill="#0f172a">$${hItem.price.toLocaleString()}</text>`;
+              }).join('')}
+            </svg>
+          </div>
+        `;
+      }
+
+      document.getElementById('modal-content').innerHTML = `
+        <div style="display: flex; gap: 16px; align-items: center; margin-bottom: 16px;">
+          <img src="${p.image_url}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 8px;">
+          <div>
+            <div style="font-size: 12px; color: var(--text-muted); font-weight: bold;">${p.brand}</div>
+            <h3 style="font-size: 17px;">${p.name}</h3>
+            <div style="font-size: 12px; color: var(--text-muted);">GTIN: ${p.gtin || 'N/A'}</div>
+          </div>
+        </div>
+
+        ${historySvg}
+
+        <h4 style="margin-top: 16px;">Comparativa entre Tiendas</h4>
+        <table class="store-table">
+          <thead>
+            <tr>
+              <th>Tienda</th>
+              <th>Disponibilidad</th>
+              <th>Precio</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${prices.map((item, idx) => `
+              <tr class="${idx === 0 ? 'best-row' : ''}">
+                <td>
+                  <strong>${item.store_name}</strong>
+                  ${idx === 0 ? '<span style="margin-left: 6px; font-size: 10px; background: #10b981; color: white; padding: 2px 6px; border-radius: 4px;">MEJOR PRECIO</span>' : ''}
+                </td>
+                <td>${item.in_stock ? 'En Stock' : 'Agotado'}</td>
+                <td style="font-size: 16px; font-weight: 800; color: ${idx === 0 ? 'var(--green)' : 'var(--text)'};">$${item.price.toLocaleString()} MXN</td>
+                <td><a href="${item.external_url}" target="_blank" rel="noopener" class="btn btn-outline" style="padding: 4px 10px; font-size: 12px;">Ir a Tienda ↗</a></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+
+      document.getElementById('compare-modal').style.display = 'flex';
+    }
+
+    function closeModal() {
+      document.getElementById('compare-modal').style.display = 'none';
+    }
+
+    async function toggleWishlist(productId) {
+      if (wishlistedIds.has(productId)) {
+        await fetch('/api/v1/wishlist/items/' + productId, { method: 'DELETE' });
+        showToast('Producto eliminado de tu Lista de Deseados');
+      } else {
+        await fetch('/api/v1/wishlist/items', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ product_id: productId })
+        });
+        showToast('Añadido a tu Lista de Deseados');
+      }
+      await loadWishlist();
+      await loadProducts();
+    }
+
+    function handleSearch() {
+      currentQuery = document.getElementById('search-input').value;
+      loadProducts();
+    }
+
+    function filterCat(cat, elem) {
+      currentCategory = cat;
+      document.querySelectorAll('.cat-chip').forEach(c => c.classList.remove('active'));
+      elem.classList.add('active');
+      loadProducts();
+    }
+
+    function switchTab(tab, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      document.getElementById('tab-explore').style.display = tab === 'explore' ? 'block' : 'none';
+      document.getElementById('tab-wishlist').style.display = tab === 'wishlist' ? 'block' : 'none';
+      document.getElementById('tab-notifs').style.display = tab === 'notifs' ? 'block' : 'none';
+
+      if (tab === 'wishlist') loadWishlist();
+      if (tab === 'notifs') loadNotifications();
+    }
+
+    function showToast(msg) {
+      const c = document.getElementById('toast-container');
+      const t = document.createElement('div');
+      t.className = 'toast';
+      t.innerText = msg;
+      c.appendChild(t);
+      setTimeout(() => t.remove(), 4000);
+    }
+
+    setInterval(async () => {
+      if (!navigator.onLine) return;
+      try {
+        const res = await fetch('/api/v1/profile/notifications');
+        const json = await res.json();
+        const countElem = document.getElementById('notif-count');
+        const prev = Number(countElem.innerText || 0);
+        if (json.count > prev) {
+          showToast('Nueva alerta de precio detectada por PriceHawk');
+          countElem.innerText = json.count;
+        }
+      } catch {}
+    }, 5000);
+
+    loadWishlist().then(() => loadProducts());
+    loadNotifications();
+  </script>
+</body>
+</html>
